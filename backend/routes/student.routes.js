@@ -10,6 +10,7 @@ router.get('/export',    authorize('admin', 'collegeadmin', 'superadmin'), ctrl.
 router.get('/:id',       authorize('admin', 'collegeadmin', 'clerk'), ctrl.getStudent);
 router.post('/',         authorize('admin', 'collegeadmin'), ctrl.createStudent);
 router.post('/import',   authorize('admin', 'collegeadmin'), upload.single('file'), ctrl.importStudents);
+router.post('/:id/apply-fees', authorize('admin', 'collegeadmin'), ctrl.applyFeesToStudent);
 router.put('/:id',       authorize('admin', 'collegeadmin'), ctrl.updateStudent);
 router.delete('/:id',    authorize('admin', 'collegeadmin'), ctrl.deleteStudent);
 

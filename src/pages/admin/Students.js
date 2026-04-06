@@ -142,6 +142,15 @@ const Students = ({ readOnly = false }) => {
     }
   };
 
+  const handleApplyFees = async (student) => {
+    try {
+      const res = await api.post(`/students/${student._id}/apply-fees`);
+      toast(`${res.data.message} from "${res.data.feeStructure}"`, 'success');
+    } catch (err) {
+      toast(err.response?.data?.message || 'No fee structure found for this student', 'error');
+    }
+  };
+
   const handleImport = async (e) => {
     e.preventDefault();
     if (!importFile) return;
@@ -274,6 +283,7 @@ const Students = ({ readOnly = false }) => {
                       {!readOnly && (
                         <>
                           <button className="btn btn-sm btn-gray" onClick={() => openEdit(s)}>Edit</button>
+                          <button className="btn btn-sm btn-green" title="Apply fee structure to this student" onClick={() => handleApplyFees(s)}>Fees</button>
                           <button className="btn btn-sm btn-red"  onClick={() => handleDelete(s)}>Del</button>
                         </>
                       )}

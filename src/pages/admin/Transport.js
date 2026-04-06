@@ -30,11 +30,11 @@ const Transport = () => {
     api.get('/transport/routes').then(r => setRoutes(r.data.data));
     api.get('/transport/buses').then(r => setBuses(r.data.data));
     api.get('/transport/allocations').then(r => setAllocs(r.data.data));
+    api.get('/students?limit=500').then(r => setStudents(r.data.data));
   };
 
   useEffect(() => {
     loadAll();
-    api.get('/students?limit=200').then(r => setStudents(r.data.data));
     api.get('/sessions').then(r => setSessions(r.data.data));
     api.get('/colleges').then(r => setColleges(r.data.data));
   }, []);
@@ -361,8 +361,13 @@ const Transport = () => {
                 <label>Student</label>
                 <select value={allocForm.student} onChange={e => setAllocForm({ ...allocForm, student: e.target.value })} required>
                   <option value="">Select Student</option>
-                  {students.map(s => <option key={s._id} value={s._id}>{s.name} ({s.admissionNo || 'No ID'})</option>)}
+                  {students
+                    .filter(s => !allocs.some(a => a.student?._id === s._id || a.student === s._id))
+                    .map(s => <option key={s._id} value={s._id}>{s.name} ({s.admissionNo || 'No ID'})</option>)}
                 </select>
+                {students.filter(s => !allocs.some(a => a.student?._id === s._id || a.student === s._id)).length === 0 && students.length > 0 && (
+                  <small style={{ color: '#94a3b8' }}>All students are already allocated.</small>
+                )}
               </div>
               <div className="form-group">
                 <label>Bus</label>

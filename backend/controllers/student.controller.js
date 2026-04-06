@@ -1,4 +1,6 @@
-const Student = require('../models/Student.model');
+const Student      = require('../models/Student.model');
+const FeeStructure = require('../models/FeeStructure.model');
+const Payment      = require('../models/Payment.model');
 const xlsx    = require('xlsx');
 const { paginate, paginateMeta } = require('../utils/paginate.util');
 const { scopeCollege }           = require('../utils/scope.util');
@@ -50,11 +52,79 @@ exports.createStudent = async (req, res, next) => {
     const body = { ...req.body, college };
     if (!body.admissionNo) delete body.admissionNo;
     const student = await Student.create(body);
+
+    // ── Auto-create pending payment records from matching fee structure ──
+    const feeFilter = { college, session };
+    if (cls) feeFilter.$or = [{ class: cls }, { class: null }, { class: { $exists: false } }];
+    const feeStructures = await FeeStructure.find(feeFilter);
+    // pick the most specific one (class-specific over general)
+    const feeStruct = feeStructures.find(f => f.class?.toString() === cls?.toString())
+                   || feeStructures.find(f => !f.class);
+    if (feeStruct) {
+      const payments = feeStruct.items.map((item, idx) => ({
+        student:     student._id,
+        college,
+        session,
+        feeType:     item.type,
+        amountDue:   item.amount,
+        amountPaid:  0,
+        balance:     item.amount,
+        status:      'pending',
+        receiptNo:   `AUTO-${student._id}-${item.type}-${idx}`,
+        collectedBy: req.user._id,
+      }));
+      if (payments.length) await Payment.insertMany(payments, { ordered: false });
+    }
+
     res.status(201).json({ success: true, data: student });
   } catch (err) {
     if (err.code === 11000) return res.status(400).json({ success: false, message: 'Admission No already exists' });
     next(err);
   }
+};
+
+exports.applyFeesToStudent = async (req, res, next) => {
+  try {
+    const student = await Student.findById(req.params.id);
+    if (!student) return res.status(404).json({ success: false, message: 'Student not found' });
+
+    const college = student.college.toString();
+    const session = student.session.toString();
+    const cls     = student.class?.toString();
+
+    const feeFilter = { college, session };
+    if (cls) feeFilter.$or = [{ class: cls }, { class: null }, { class: { $exists: false } }];
+    const feeStructures = await FeeStructure.find(feeFilter);
+    const feeStruct = feeStructures.find(f => f.class?.toString() === cls)
+                   || feeStructures.find(f => !f.class);
+
+    if (!feeStruct) return res.status(404).json({ success: false, message: 'No fee structure found for this student\'s class/session' });
+
+    let created = 0;
+    for (let idx = 0; idx < feeStruct.items.length; idx++) {
+      const item = feeStruct.items[idx];
+      // skip if a pending/partial payment already exists for this feeType
+      const exists = await Payment.findOne({
+        student: student._id, session, feeType: item.type,
+        status: { $in: ['pending', 'partial', 'paid'] },
+      });
+      if (exists) continue;
+      await Payment.create({
+        student:     student._id,
+        college,
+        session,
+        feeType:     item.type,
+        amountDue:   item.amount,
+        amountPaid:  0,
+        balance:     item.amount,
+        status:      'pending',
+        receiptNo:   `AUTO-${student._id}-${item.type}-${idx}`,
+        collectedBy: req.user._id,
+      });
+      created++;
+    }
+    res.json({ success: true, message: `${created} fee record(s) created`, feeStructure: feeStruct.name });
+  } catch (err) { next(err); }
 };
 
 exports.updateStudent = async (req, res, next) => {
